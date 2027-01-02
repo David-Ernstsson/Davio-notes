@@ -1,0 +1,25 @@
+# Davio Test updates before onboarding
+
+**Yes, the Explore offer is expected.** Davio Test already [checks at launch](../../src/app/app.config.js#L36-L55) but waits zero milliseconds. After [Android clears package data](https://developer.android.com/tools/adb#pm), the APK still has its embedded code and has lost its downloaded updates. To give a compatible download a chance to run before Welcome, try a **two-second native launch wait in the next Live-backed Test APK**. [Expo can select it before JavaScript starts](https://docs.expo.dev/versions/latest/config/app/#fallbacktocachetimeout), with no automatic restart. This is a proposed trial budget, not a measured download time. It applies to returning testers too. If only empty installs may wait, use the narrower alternative below.
+
+## What the report tells us
+
+[Build 89’s report](https://github.com/David-Ernstsson/Davio/issues/1413) identifies a running OTA at capture time. It cannot establish when that code launched or which offer appeared. [Explore mounts the prompt](../../src/app/tester/places.tsx#L113-L119) and [can check again](../../src/app/tester/UpdatePrompt.tsx#L33-L80). A pending download offers a restart. A [newer APK with a different runtime takes precedence](../../src/app/tester/updateOffer.ts#L16-L29) and opens Obtainium. Keep both paths, including Later and the [save and focus checks](../../src/app/tester/UpdateTools.tsx#L74-L90) for a requested restart.
+
+## Native wait and its trade-off
+
+Keep ON_LOAD, channel test, the embedded fallback and [exact runtime targeting](../../src/app/README.md#L472-L478). Leave all other builds disabled. Change only the update-enabled launch wait to 2,000 ms. This [Android manifest setting](https://docs.expo.dev/versions/latest/sdk/updates/#configuration) requires a rebuilt APK. Force [a numbered APK with -Apk](../../scripts/publish-phone-build.ps1#L1-L5) because [fingerprinting omits the runtime input](../../src/app/ci/runtime-version.mjs#L22-L39), which switches off the very config branch being changed. Check the generated manifest. A same-runtime APK may need manual installation through Obtainium given the offer rule above.
+
+[Expo’s timeout](https://docs.expo.dev/versions/latest/config/app/#fallbacktocachetimeout) bounds the network wait, not total startup. On failure, offline or too slow, launch the best local bundle. Leave late downloads for Explore or the next cold start. Never add a reload on resume, screen mount or download completion during play.
+
+**Native compatibility does not guarantee readable Test progress.** [Record versions can change by OTA](../../src/app/README.md#L474). The [shell reads and validates on launch](../../src/app/shell.tsx#L91-L103). Without a usable copy, [incompatible records can be set aside and play starts fresh](../../src/app/recordNote.test.ts#L50-L84). Saving first cannot make an old shape readable. A native wait may bring this forward one launch without a prompt. Even today a cached update can run on the next launch without consent. If that timing is unacceptable, keep zero wait for returning testers.
+
+## If only cleared installs should wait
+
+Ship the guard **inside an APK** as well. A guard delivered only by OTA disappears on clear. Before [mounting the shell](../../src/app/App.tsx#L41-L55), require enabled updates, a foreground cold start and confirmed empty storage. Skip on uncertainty, existing learner data, [recovery copies](../../src/app/safeStore.ts#L32-L45), set-aside files or queued work. Neither [a null load](../../src/app/storage.ts#L50-L57) nor [the Welcome route](../../src/app/learner.ts#L169-L178) proves a clean install.
+
+Observe the existing launch check for at most two seconds. Use [Expo’s pending state and restart count](https://docs.expo.dev/versions/latest/sdk/updates/#useupdates), with no parallel fetch. Only for a downloaded, different update ID and zero restarts, persist a one-shot flag before [reloadAsync](https://docs.expo.dev/versions/latest/sdk/updates/#updatesreloadasyncoptions). Keep it across reloads until data clear. Skip on flag write failure, rollback, emergency launch or an already attempted restart. Close the gate permanently for this run on timeout, backgrounding, no update or failure, including reload rejection. Ignore late callbacks. This adds a second launch and more failure paths than native selection.
+
+## Verify on a disposable Android Test install
+
+Compare the installed APK label and running code in [Build and updates](../../src/app/README.md#L478). It shows [embedded code or an OTA with a shortened ID](../../src/app/tester/running.ts#L9-L16). For the trial, log `Updates.isEmbeddedLaunch` and `Updates.updateId` before Welcome. Try fast, throttled and offline first launches after clearing data, then relaunch after a late download. Check no-update, incompatible runtime, existing and incompatible records, resume during a lesson and failed saves. For the optional guard, simulate a failed reload and a still-pending update after reload. Expect at most one automatic attempt and none after interaction. These are proposed device checks, not observed results.
